@@ -14,7 +14,8 @@ public import TauCeti.Probability.MarkovChain.LogSobolev.Basic
 This file contains the differential inequality at the heart of Gross's theorem: a logarithmic
 Sobolev inequality makes the derivative of the `L^{q(t)}` norms of a solution of the backward
 equation nonpositive at each time when `q (t) = 1 + e ^ (4 c t)`. Integrating this pointwise sign
-is what makes those norms nonincreasing; that step is not carried out here.
+is what makes those norms nonincreasing; that step, and Gross's theorem itself, are in
+`TauCeti.Probability.MarkovChain.LogSobolev.Gross`.
 
 For a kernel `κ` on a finite state space, a probability measure `π`, a constant
 `c ≤ α = Kernel.logSobolevConstant κ π`, a nonnegative function `g` and `q ≥ 1`, the logarithmic
@@ -22,14 +23,15 @@ Sobolev inequality applied to `g ^ (q / 2)` and the Stroock–Varopoulos inequal
 `4 c (q - 1) / q² · Ent_π(g ^ q) ≤ E(g, g ^ (q - 1))`
 (`ProbabilityTheory.Kernel.mul_entropy_rpow_le_dirichletBilinForm`).
 
-If `κ` is a Markov kernel reversible for `π`, and `g s` is a positive path whose derivative at
-`t` is the generator applied to it, `(P - 1) g t`, then the derivative of `N(s) = ‖g s‖_{q s}` at
-`t` is `N ^ (1 - q) (q′ / q² · Ent_π(g ^ q) - E(g, g ^ (q - 1)))`
+If `κ` is a Markov kernel reversible for `π`, and `g s` is a positive path whose derivative at `t`
+is the generator applied to it, `(P - 1) g t`, then the derivative of `N(s) = ‖g s‖_{q s}` at `t` is
+`N ^ (1 - q) (q′ / q² · Ent_π(g ^ q) - E(g, g ^ (q - 1)))`
 (`ProbabilityTheory.Kernel.IsReversible.hasDerivAt_lpNorm_ofReal`). At `q = 2` this is
 `N⁻¹ (q′ / 4 · Ent_π(g²) - E(g))`
-(`ProbabilityTheory.Kernel.IsReversible.hasDerivAt_lpNorm_ofReal_of_eq_two`), which for `q′ = 4 c`
-and `‖g‖₂ = 1` is `c Ent_π(g²) - E(g)`. When `q′ = 4 c (q - 1)`, as for `q (s) = 1 + e ^ (4 c s)`,
-and `c ≤ α`, the derivative is nonpositive
+(`ProbabilityTheory.Kernel.IsReversible.hasDerivAt_lpNorm_ofReal_of_eq_two`; for this an invariant
+`π` is enough, `ProbabilityTheory.Kernel.Invariant.hasDerivAt_lpNorm_ofReal_of_eq_two`),
+which for `q′ = 4 c` and `‖g‖₂ = 1` is `c Ent_π(g²) - E(g)`. When `q′ = 4 c (q - 1)`, as for
+`q (s) = 1 + e ^ (4 c s)`, and `c ≤ α`, the derivative is nonpositive
 (`ProbabilityTheory.Kernel.IsReversible.exists_hasDerivAt_lpNorm_ofReal_nonpos`).
 
 ## References
@@ -100,6 +102,28 @@ theorem IsReversible.hasDerivAt_lpNorm_ofReal [IsFiniteMeasure π] (hrev : κ.Is
   rw [dirichletBilinForm_comm, hrev.dirichletBilinForm_eq_sum_sub_sum_mulVec, hsum]
   ring
 
+/-- **The derivative of `‖g‖_q` along the generator at `q = 2`, for an invariant measure.** Under
+the hypotheses of `ProbabilityTheory.Kernel.IsReversible.hasDerivAt_lpNorm_ofReal`, with `π` only
+invariant in place of reversible, if `q t = 2` then `N(s) = ‖g s‖_{q s}` has derivative
+`N(t)⁻¹ (q′ / 4 · Ent_π(g²) - E(g))` at `t`, where `g = g t`. -/
+theorem Invariant.hasDerivAt_lpNorm_ofReal_of_eq_two [IsFiniteMeasure π]
+    (hinv : κ.Invariant π) {g : ℝ → S → ℝ} {q : ℝ → ℝ} {q' t : ℝ}
+    (hg : ∀ x, HasDerivAt (fun s => g s x) ((κ.transitionMatrix *ᵥ g t) x - g t x) t)
+    (hq : HasDerivAt q q' t) (hgpos : ∀ x, 0 < g t x) (hq2 : q t = 2) :
+    HasDerivAt (fun s => lpNorm (g s) (ENNReal.ofReal (q s)) π)
+      ((lpNorm (g t) 2 π)⁻¹ *
+        (q' / 4 * π.entropy (fun x => g t x ^ 2) - κ.dirichletForm π (g t))) t := by
+  have h := MeasureTheory.hasDerivAt_lpNorm_ofReal (μ := π) hg hq hgpos (by rw [hq2]; norm_num)
+  have hsum : ∑ x, π.real {x} * g t x ^ (q t - 1) * ((κ.transitionMatrix *ᵥ g t) x - g t x) =
+      -κ.dirichletForm π (g t) := by
+    rw [hinv.dirichletForm_eq_sum_sub_sum_mulVec, neg_sub, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [hq2, show (2 : ℝ) - 1 = 1 by norm_num, Real.rpow_one]
+    ring
+  rw [hsum, hq2, ENNReal.ofReal_ofNat] at h
+  refine h.congr_deriv ?_
+  norm_num [Real.rpow_neg_one, sub_eq_add_neg]
+
 /-- **The derivative of `‖g‖_q` along the generator at `q = 2`.** Under the hypotheses of
 `ProbabilityTheory.Kernel.IsReversible.hasDerivAt_lpNorm_ofReal`, if `q t = 2` then
 `N(s) = ‖g s‖_{q s}` has derivative `N(t)⁻¹ (q′ / 4 · Ent_π(g²) - E(g))` at `t`, where
@@ -111,9 +135,7 @@ theorem IsReversible.hasDerivAt_lpNorm_ofReal_of_eq_two [IsFiniteMeasure π]
     HasDerivAt (fun s => lpNorm (g s) (ENNReal.ofReal (q s)) π)
       ((lpNorm (g t) 2 π)⁻¹ *
         (q' / 4 * π.entropy (fun x => g t x ^ 2) - κ.dirichletForm π (g t))) t := by
-  convert hrev.hasDerivAt_lpNorm_ofReal hg hq hgpos (by rw [hq2]; norm_num) using 1
-  simp only [hq2, ENNReal.ofReal_ofNat, Real.rpow_two]
-  norm_num [Real.rpow_neg_one, dirichletBilinForm_self]
+  exact hrev.invariant.hasDerivAt_lpNorm_ofReal_of_eq_two hg hq hgpos hq2
 
 /-- **Nonpositive derivative of `‖g‖_q` along the generator.** Let `κ` be a Markov kernel
 reversible for a probability measure `π`, `c` at most its logarithmic Sobolev constant, and `g s`,

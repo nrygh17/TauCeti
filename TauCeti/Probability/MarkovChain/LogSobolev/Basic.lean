@@ -68,6 +68,16 @@ theorem logSobolevConstant_eq_zero_of_forall_dirichletForm_eq_zero
   exact le_antisymm (Real.sInf_nonpos (by rintro _ ⟨f, -, rfl⟩; simp [h f]))
     (Real.sInf_nonneg (by rintro _ ⟨f, -, rfl⟩; simp [h f]))
 
+/-- The logarithmic Sobolev constant of the identity kernel, which never moves, is zero. -/
+@[simp]
+theorem logSobolevConstant_id [MeasurableSingletonClass S] :
+    (Kernel.id : Kernel S S).logSobolevConstant μ = 0 := by
+  refine logSobolevConstant_eq_zero_of_forall_dirichletForm_eq_zero _ μ fun f ↦
+    (dirichletForm_eq_zero_iff _ _ _).2 fun x y ↦ ?_
+  rcases eq_or_ne x y with rfl | hxy
+  · simp
+  · simp [Kernel.id_apply, measureReal_def, hxy]
+
 /-- The lazy kernel has half the logarithmic Sobolev constant of the original kernel. -/
 @[simp]
 theorem logSobolevConstant_lazyKernel [MeasurableSingletonClass S] :

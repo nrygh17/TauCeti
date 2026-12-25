@@ -55,6 +55,7 @@ semigroup of a Markov kernel is the identity.
 * `ProbabilityTheory.Kernel.heatSemigroup_apply_nonneg`,
   `ProbabilityTheory.Kernel.heatSemigroup_mem_rowStochastic`: for `t ≥ 0`, `H_t` has nonnegative
   entries, and it is row-stochastic for a Markov kernel.
+* `ProbabilityTheory.Kernel.heatSemigroup_mulVec_pos`: for `t ≥ 0`, `H_t f` is positive if `f` is.
 * `ProbabilityTheory.Kernel.abs_heatSemigroup_mulVec_le`: `|H_t f| ≤ H_t |f|` for `t ≥ 0`.
 * `ProbabilityTheory.Kernel.Invariant.vecMul_heatSemigroup`: an invariant finite measure is
   invariant under `H_t`.
@@ -138,6 +139,14 @@ theorem isMetzler_transitionMatrix_sub_one : (κ.transitionMatrix - 1).IsMetzler
 theorem heatSemigroup_apply_nonneg {t : ℝ} (ht : 0 ≤ t) (x y : S) :
     0 ≤ κ.heatSemigroup t x y :=
   (κ.isMetzler_transitionMatrix_sub_one.smul ht).exp_apply_nonneg x y
+
+/-- For `t ≥ 0` the heat semigroup maps positive functions to positive functions, for every
+kernel: its entries are nonnegative and its diagonal entries are positive. -/
+theorem heatSemigroup_mulVec_pos {t : ℝ} (ht : 0 ≤ t) {f : S → ℝ} (hf : ∀ x, 0 < f x) (x : S) :
+    0 < (κ.heatSemigroup t *ᵥ f) x :=
+  Finset.sum_pos' (fun y _ ↦ mul_nonneg (κ.heatSemigroup_apply_nonneg ht x y) (hf y).le)
+    ⟨x, Finset.mem_univ x,
+      mul_pos ((κ.isMetzler_transitionMatrix_sub_one.smul ht).exp_apply_self_pos x) (hf x)⟩
 
 /-- For `t ≥ 0` the heat semigroup does not increase absolute values: `|H_t f| ≤ H_t |f|`. -/
 theorem abs_heatSemigroup_mulVec_le {t : ℝ} (ht : 0 ≤ t) (f : S → ℝ) :
