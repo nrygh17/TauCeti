@@ -36,7 +36,9 @@ one-step methods, `TauCeti.ExponentialIntegrators.IsEvolutionFamily.eq_apply_add
 discrete variation-of-constants formula, writing the `n`-th term of any sequence as its propagated
 initial term plus its propagated deviations from the family over each step, and
 `TauCeti.ExponentialIntegrators.HasGrowthBound.norm_integral_smul_apply_le` bounds a
-variation-of-constants integral by the growth bound. The trivial family
+variation-of-constants integral by the growth bound, also after propagation to a later time
+(`TauCeti.ExponentialIntegrators.IsEvolutionFamily.norm_apply_integral_smul_apply_le`). The trivial
+family
 `U t s = 1` is an evolution family, and for it, with `b = 1`, a mild solution on a Banach space is
 a solution of the integral equation `x t = x s + ∫ r in s..t, F r (x r)` with an interval
 integrable integrand
@@ -278,6 +280,29 @@ theorem HasGrowthBound.norm_integral_smul_apply_le (hgb : HasGrowthBound U M ω)
         (mul_nonneg hgb.nonneg (Real.exp_pos _).le))
   rw [norm_smul, Real.norm_eq_abs, mul_assoc B, mul_assoc B]
   exact mul_le_mul (hB r hr') hUr (norm_nonneg _) hB0
+
+/-- **The norm of a propagated variation-of-constants integral.** Under a growth bound `(M, ω)` with
+`ω ≥ 0`, if `|b| ≤ B` and `‖f‖ ≤ φ` on `[s, t]` with `φ` integrable, then for `t ≤ T`,
+`‖U T t (∫ r in s..t, b r • U t r (f r))‖ ≤ B M exp (ω (T - s)) ∫ r in s..t, φ r`. The constant `M`
+enters once, although two operators of the family are applied. -/
+theorem IsEvolutionFamily.norm_apply_integral_smul_apply_le (hU : IsEvolutionFamily U)
+    (hgb : HasGrowthBound U M ω) (hω : 0 ≤ ω) {b φ : ℝ → ℝ} {f : ℝ → E} {s t T B : ℝ}
+    (hst : s ≤ t) (htT : t ≤ T) (hB : ∀ r ∈ Icc s t, |b r| ≤ B) (hf : ∀ r ∈ Icc s t, ‖f r‖ ≤ φ r)
+    (hφ : IntervalIntegrable φ volume s t) :
+    ‖U T t (∫ r in s..t, b r • U t r (f r))‖ ≤
+      B * M * Real.exp (ω * (T - s)) * ∫ r in s..t, φ r := by
+  have hle := hgb.norm_integral_smul_apply_le hω hst htT hB hf hφ
+  have h0 : U T t (∫ r in s..t, b r • U t r (f r)) = 0 ∨
+      U T t (∫ r in s..t, b r • U t r (f r)) = ∫ r in s..t, b r • U T r (f r) := by
+    by_cases hE : CompleteSpace E
+    · by_cases hi : IntervalIntegrable (fun r ↦ b r • U t r (f r)) volume s t
+      · exact .inr (hU.apply_integral_smul_apply hst htT hi)
+      · exact .inl (by rw [intervalIntegral.integral_undef hi, map_zero])
+    · exact .inl (by simp [intervalIntegral, integral_of_not_completeSpace hE])
+  rcases h0 with h0 | h0
+  · rw [h0, norm_zero]
+    exact (norm_nonneg _).trans hle
+  · rwa [h0]
 
 namespace IsMildSolutionOn
 

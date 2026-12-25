@@ -7,6 +7,7 @@ module
 
 public import TauCeti.Analysis.ODE.ExponentialIntegrators.ExponentialEuler
 public import TauCeti.Analysis.ODE.RungeKutta.Embedded
+import TauCeti.Analysis.ODE.ExponentialIntegrators.GlobalError
 import TauCeti.Analysis.SpecialFunctions.Integrals.Basic
 import TauCeti.Analysis.Calculus.Taylor.LinearInterpolation
 
@@ -47,6 +48,13 @@ increment function is `expRK2Increment U b F t u h = h⁻¹ • (expRK2Step U b 
   (`TauCeti.norm_sub_sub_div_smul_sub_le_of_lipschitzOnWith`) and the error of the exponential
   Euler predictor
   (`TauCeti.ExponentialIntegrators.IsMildSolutionOn.norm_oneStepDefect_expEulerIncrement_le`).
+* `TauCeti.ExponentialIntegrators.IsMildSolutionOn.norm_sub_oneStepSeq_expRK2Increment_le`: under
+  the same assumptions, with `F r` `L`-Lipschitz for `r ∈ [a, c]`, the global error on every mesh
+  from `a` with steps at most `hmax` is at most
+  `e^((ω + C)(t_n - a)) (M ‖e₀‖ + D hmax² (t_n - a))`, where `e₀` is the initial error,
+  `C = B M L (1 + M e^(ω hmax) (1 + B hmax L)) / 2` and
+  `D = B M (M₃ / 12 + L B M M₂ e^(ω hmax) / 4)`. The method is thus convergent of order two, with
+  constants that do not depend on the size of the generator of `U`.
 
 ## References
 
@@ -242,6 +250,25 @@ private theorem norm_sub_sub_div_smul_sub_le {L M₃ : ℝ≥0} {g' : ℝ → E}
   rw [norm_smul, Real.norm_of_nonneg hq]
   exact mul_le_mul_of_nonneg_left (hF.norm_sub_le _ _) hq
 
+/-- The integral over a step of the bounds of `norm_sub_sub_div_smul_sub_le` (with `c₃ = 0`) and
+`norm_sub_sub_div_smul_sub_le'`. -/
+private theorem integral_interpolation_bound (t h c₁ c₂ c₃ : ℝ) :
+    ∫ r in t..t + h, (c₁ * (r - t) * (t + h - r) / 2 + (r - t) / h * c₂ +
+      (1 - (r - t) / h) * c₃) = c₁ * h ^ 3 / 12 + (c₂ + c₃) * h / 2 := by
+  rcases eq_or_ne h 0 with rfl | hh
+  · simp
+  have hpoly : ∀ r, c₁ * (r - t) * (t + h - r) / 2 + (r - t) / h * c₂ + (1 - (r - t) / h) * c₃ =
+      c₁ / 2 * ((r - t) * (t + h - r)) + ((c₂ - c₃) / h * (r - t) + c₃) :=
+    fun r ↦ by ring
+  simp_rw [hpoly]
+  rw [integral_add ((by fun_prop : Continuous fun r : ℝ ↦
+      c₁ / 2 * ((r - t) * (t + h - r))).intervalIntegrable _ _)
+      ((by fun_prop : Continuous fun r : ℝ ↦ (c₂ - c₃) / h * (r - t) + c₃).intervalIntegrable _ _),
+    intervalIntegral.integral_const_mul, integral_sub_mul_sub, integral_mul_sub_add,
+    add_sub_cancel_left]
+  field_simp
+  ring
+
 /-- **The defect bound of the second-order exponential Runge–Kutta method.** Let `U` be an
 evolution family with growth bound `(M, ω)`, `ω ≥ 0`, let the weight `b` be integrable with
 `|b| ≤ B` on `[a, c]`, and let `x` be a mild solution on `[a, c]` along which `g r = F r (x r)` is
@@ -269,20 +296,8 @@ theorem norm_oneStepDefect_expRK2Increment_le {M ω B : ℝ} {L M₂ M₃ : ℝ�
     rw [← hU.oneStepDefect_expEulerIncrement]
     exact hx.norm_oneStepDefect_expEulerIncrement_le hU hgb hω hb hB hg hat hh hc
   have hint : ∫ r in t..t + h, (M₃ * (r - t) * (t + h - r) / 2 +
-      (r - t) / h * (L * ‖x (t + h) - v‖)) =
-        M₃ * h ^ 3 / 12 + L * ‖x (t + h) - v‖ * h / 2 := by
-    have hpoly : ∀ r, M₃ * (r - t) * (t + h - r) / 2 + (r - t) / h * (L * ‖x (t + h) - v‖) =
-        M₃ / 2 * ((r - t) * (t + h - r)) + L * ‖x (t + h) - v‖ / h * (r - t) :=
-      fun r ↦ by ring
-    simp_rw [hpoly]
-    rw [integral_add ((by fun_prop : Continuous fun r : ℝ ↦
-        M₃ / 2 * ((r - t) * (t + h - r))).intervalIntegrable _ _)
-        ((by fun_prop : Continuous fun r : ℝ ↦
-          L * ‖x (t + h) - v‖ / h * (r - t)).intervalIntegrable _ _),
-      intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
-      integral_sub_mul_sub, integral_sub_left_endpoint, add_sub_cancel_left]
-    field_simp
-    ring
+      (r - t) / h * (L * ‖x (t + h) - v‖)) = M₃ * h ^ 3 / 12 + L * ‖x (t + h) - v‖ * h / 2 := by
+    simpa using integral_interpolation_bound t h M₃ (L * ‖x (t + h) - v‖) 0
   rw [hx.oneStepDefect_expRK2Increment_eq_integral hU hb hat hh hc]
   refine (hgb.norm_integral_smul_apply_le hω hth le_rfl (fun r hr ↦ hB r (hIcc hr))
     (fun r hr ↦ norm_sub_sub_div_smul_sub_le hF hg' hM₃ hat hh hc v hr)
@@ -294,6 +309,103 @@ theorem norm_oneStepDefect_expRK2Increment_le {M ω B : ℝ} {L M₂ M₃ : ℝ�
           (M₃ * h ^ 3 / 12 + L * (B * M * M₂ * Real.exp (ω * h) * h ^ 2 / 2) * h / 2) := by
         gcongr
     _ = _ := by ring
+
+/-! ### The global error -/
+
+/-- The integrand of the error of one step from an arbitrary state `u`: to the terms for the step
+from `x t` it adds the change of `F t` between `x t` and `u`, and the predictor `v` from `u` may be
+any vector. -/
+private theorem norm_sub_sub_div_smul_sub_le' {L M₃ : ℝ≥0} {g' : ℝ → E}
+    (hFt : LipschitzWith L (F t)) (hF : LipschitzWith L (F (t + h)))
+    (hg' : ∀ r ∈ Icc a c, HasDerivWithinAt (fun r ↦ F r (x r)) (g' r) (Icc a c) r)
+    (hM₃ : LipschitzOnWith M₃ g' (Icc a c)) (hat : a ≤ t) (hh : 0 ≤ h) (hc : t + h ≤ c)
+    (u v : E) {r : ℝ} (hr : r ∈ Icc t (t + h)) :
+    ‖F r (x r) - F t u - ((r - t) / h) • (F (t + h) v - F t u)‖ ≤
+      M₃ * (r - t) * (t + h - r) / 2 + (r - t) / h * (L * ‖x (t + h) - v‖) +
+        (1 - (r - t) / h) * (L * ‖x t - u‖) := by
+  have hq : (r - t) / h ≤ 1 := div_le_one_of_le₀ (by linarith [hr.2]) hh
+  have heq : F r (x r) - F t u - ((r - t) / h) • (F (t + h) v - F t u) =
+      (F r (x r) - F t (x t) - ((r - t) / h) • (F (t + h) v - F t (x t))) +
+        (1 - (r - t) / h) • (F t (x t) - F t u) := by
+    module
+  rw [heq]
+  refine (norm_add_le _ _).trans
+    (add_le_add (norm_sub_sub_div_smul_sub_le hF hg' hM₃ hat hh hc v hr) ?_)
+  rw [norm_smul, Real.norm_of_nonneg (sub_nonneg.2 hq)]
+  exact mul_le_mul_of_nonneg_left (hFt.norm_sub_le _ _) (sub_nonneg.2 hq)
+
+/-- **The global error of the second-order exponential Runge–Kutta method.** Let `U` be an evolution
+family with growth bound `(M, ω)`, `ω ≥ 0`, let the weight `b` be integrable with `|b| ≤ B` on
+`[a, c]`, let `F r` be `L`-Lipschitz for `r ∈ [a, c]`, and let `x` be a mild solution on `[a, c]`
+along which `g r = F r (x r)` is `M₂`-Lipschitz and has a derivative `g' r` within `[a, c]` at every
+`r ∈ [a, c]`, with `g'` `M₃`-Lipschitz on `[a, c]`. On every mesh with first node `a`, steps
+`0 ≤ h k ≤ hmax` for `k < N` and last node `t_N ≤ c`, the method started at `y₀` satisfies, for
+`n ≤ N`, with `C = B M L (1 + M e^(ω hmax) (1 + B hmax L)) / 2` and
+`D = B M (M₃ / 12 + L B M M₂ e^(ω hmax) / 4)`,
+`‖x t_n - Y n‖ ≤ exp ((ω + C) (t_n - a)) (M ‖x a - y₀‖ + D hmax² (t_n - a))`.
+The constants depend on the growth bound of `U` and not on the size of its generator. -/
+theorem norm_sub_oneStepSeq_expRK2Increment_le {M ω B hmax : ℝ} {L M₂ M₃ : ℝ≥0} {g' : ℝ → E}
+    (hU : IsEvolutionFamily U) (hgb : HasGrowthBound U M ω) (hω : 0 ≤ ω)
+    (hx : IsMildSolutionOn U b F x a c) (hb : IntervalIntegrable b volume a c)
+    (hB : ∀ r ∈ Icc a c, |b r| ≤ B) (hF : ∀ r ∈ Icc a c, LipschitzWith L (F r))
+    (hg : LipschitzOnWith M₂ (fun r ↦ F r (x r)) (Icc a c))
+    (hg' : ∀ r ∈ Icc a c, HasDerivWithinAt (fun r ↦ F r (x r)) (g' r) (Icc a c) r)
+    (hM₃ : LipschitzOnWith M₃ g' (Icc a c))
+    {h : ℕ → ℝ} {N : ℕ} (hh : ∀ k < N, 0 ≤ h k ∧ h k ≤ hmax) (hN : meshNode a h N ≤ c)
+    (y₀ : E) {n : ℕ} (hn : n ≤ N) :
+    ‖x (meshNode a h n) - oneStepSeq (expRK2Increment U b F) a h y₀ n‖ ≤
+      Real.exp ((ω + B * M * L * (1 + M * Real.exp (ω * hmax) * (1 + B * hmax * L)) / 2) *
+          (meshNode a h n - a)) *
+        (M * ‖x a - y₀‖ + B * M * (M₃ / 12 + L * B * M * M₂ * Real.exp (ω * hmax) / 4) *
+          hmax ^ 2 * (meshNode a h n - a)) := by
+  set Y := oneStepSeq (expRK2Increment U b F) a h y₀ with hYdef
+  have hh0 : ∀ k < N, 0 ≤ h k := fun k hk ↦ (hh k hk).1
+  have hmem {k : ℕ} (hk : k ≤ N) : meshNode a h k ∈ Icc a c := meshNode_mem_Icc hh0 hN hk
+  have hck {k : ℕ} (hk : k < N) : meshNode a h k + h k ≤ c := by
+    simpa using (hmem (Nat.succ_le_of_lt hk)).2
+  rcases N.eq_zero_or_pos with rfl | hNpos
+  · obtain rfl := Nat.le_zero.1 hn
+    have := hgb.norm_apply_le le_rfl (x a - y₀) (s := a)
+    simpa [hYdef, hU.apply_self_apply] using this
+  have hmax0 : 0 ≤ hmax := (hh 0 hNpos).1.trans (hh 0 hNpos).2
+  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hB _ (hmem hNpos.le))
+  have hM := hgb.nonneg
+  set v : ℕ → E := fun k ↦ expEulerStep U b F (meshNode a h k) (Y k) (h k)
+  have key := hU.norm_le_exp_mul_of_eq_apply_add_integral hgb hω (b := b)
+    (C := L * (1 + M * Real.exp (ω * hmax) * (1 + B * hmax * L)) / 2)
+    (D := (M₃ / 12 + L * B * M * M₂ * Real.exp (ω * hmax) / 4) * hmax ^ 2)
+    (e := fun k ↦ x (meshNode a h k) - Y k)
+    (f := fun k r ↦ F r (x r) - F (meshNode a h k) (Y k) - ((r - meshNode a h k) / h k) •
+      (F (meshNode a h k + h k) (v k) - F (meshNode a h k) (Y k)))
+    (φ := fun k r ↦ M₃ * (r - meshNode a h k) * (meshNode a h k + h k - r) / 2 +
+      (r - meshNode a h k) / h k * (L * ‖x (meshNode a h k + h k) - v k‖) +
+        (1 - (r - meshNode a h k) / h k) * (L * ‖x (meshNode a h k) - Y k‖))
+    (by positivity) (by positivity) hh0 (fun r hr ↦ hB r (Icc_subset_Icc_right hN hr))
+    (fun k hk ↦ ?_) (fun k hk r hr ↦ ?_)
+    (fun k _ ↦ Continuous.intervalIntegrable (by fun_prop) _ _) (fun k hk ↦ ?_) hn
+  · refine key.trans_eq ?_
+    rw [hYdef, oneStepSeq_zero, meshNode_zero]
+    ring_nf
+  · rw [hYdef, hU.oneStepSeq_expRK2Increment_succ, meshNode_succ]
+    exact hx.sub_expRK2Step_eq hU hb (hmem hk.le).1 (hh0 k hk) (hck hk) _
+  · rw [meshNode_succ] at hr
+    exact norm_sub_sub_div_smul_sub_le' (hF _ (hmem hk.le))
+      (hF _ (by simpa using hmem (Nat.succ_le_of_lt hk))) hg' hM₃ (hmem hk.le).1 (hh0 k hk)
+      (hck hk) _ _ hr
+  · rw [meshNode_succ, integral_interpolation_bound]
+    have h0 := hh0 k hk
+    have hsq : h k ^ 2 ≤ hmax ^ 2 := pow_le_pow_left₀ h0 (hh k hk).2 2
+    have hv : ‖x (meshNode a h k + h k) - v k‖ ≤
+        B * M * M₂ * Real.exp (ω * hmax) * h k ^ 2 / 2 +
+          M * Real.exp (ω * hmax) * (1 + B * hmax * L) * ‖x (meshNode a h k) - Y k‖ := by
+      refine (hx.norm_sub_expEulerStep_le hU hgb hω hb hB (hF _ (hmem hk.le)) hg (hmem hk.le).1 h0
+        (hck hk) (Y k)).trans ?_
+      have hkmax := (hh k hk).2
+      gcongr
+    have h1 := mul_le_mul_of_nonneg_left hsq (mul_nonneg h0
+      (by positivity : 0 ≤ M₃ / 12 + L * B * M * M₂ * Real.exp (ω * hmax) / 4))
+    have h2 := mul_le_mul_of_nonneg_left hv (by positivity : 0 ≤ L * h k / 2)
+    linarith
 
 end IsMildSolutionOn
 
