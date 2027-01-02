@@ -6,6 +6,7 @@ Authors: The Tau Ceti contributors
 module
 
 import TauCeti.Probability.MarkovChain.BatchMeans
+import TauCeti.Probability.MarkovChain.BatchMeans.ConfidenceInterval
 import TauCeti.Probability.MarkovChain.Examples.TwoState.AsymptoticVariance
 
 /-!
@@ -18,10 +19,17 @@ import TauCeti.Probability.MarkovChain.Examples.TwoState.AsymptoticVariance
   asymptotic variance of that chain, which is irreducible but periodic.
 * For the two-state chain that leaves `false` with probability `p ∈ (0, 1]` and `true` with
   probability `q ∈ (0, 1]`, the estimator converges in probability to
-  `p q (2 - p - q) / (p + q) ^ 3` for the indicator of `false`.
+  `p q (2 - p - q) / (p + q) ^ 3` for the indicator of `false`. If `p` and `q` are not both `1`, the
+  batch-means interval for the stationary probability `q / (p + q)` of `false` has asymptotically
+  the coverage of the Gaussian law.
+* For a constant function the asymptotic variance is `0` and the interval of every half-width
+  contains the mean. For `z = 0` its coverage is `1`, and the Gaussian mass of `{0}` is `0`. So a
+  positive asymptotic variance is needed in
+  `TauCeti.Probability.tendsto_measureReal_abs_sub_le_mul_sqrt`.
 -/
 
 open Filter Finset MeasureTheory ProbabilityTheory TauCeti.Probability
+open scoped Topology
 
 namespace TauCeti.Examples.BatchMeans
 
@@ -57,5 +65,41 @@ example {p q : unitInterval} (hp : p ≠ 0) (hq : q ≠ 0) (ν : Measure Bool) [
   have := (twoStateChain_isIrreducible_iff p q).2 ⟨hp, hq⟩
   simpa using tendstoInMeasure_batchMeansVariance (twoStateChain_invariant_twoStateEquilibrium p q)
     ν (fun x ↦ bif x then 0 else 1) ha hb
+
+-- The confidence interval for the stationary probability of `false`.
+example {p q : unitInterval} (hp : p ≠ 0) (hq : q ≠ 0) (hpq : (p : ℝ) + q < 2) (ν : Measure Bool)
+    [IsProbabilityMeasure ν] {a b : ℕ → ℕ} (ha : Tendsto a atTop atTop)
+    (hb : Tendsto b atTop atTop) (z : ℝ) :
+    Tendsto (fun i ↦ (markovChainLaw ν (twoStateChain p q)).real
+      {ω | |((a i * b i : ℕ) : ℝ)⁻¹ * ∑ j ∈ range (a i * b i), (bif ω j then 0 else 1) -
+          ∫ x, (bif x then 0 else 1) ∂twoStateEquilibrium p q| ≤
+        z * √(batchMeansVariance (fun x ↦ bif x then 0 else 1) (a i) (b i) ω / (a i * b i : ℕ))})
+      atTop (𝓝 ((gaussianReal 0 1).real (Set.Icc (-z) z))) := by
+  have := (twoStateChain_isIrreducible_iff p q).2 ⟨hp, hq⟩
+  have hp' := unitInterval.pos_iff_ne_zero.2 hp
+  have hq' := unitInterval.pos_iff_ne_zero.2 hq
+  refine tendsto_measureReal_abs_sub_le_mul_sqrt (twoStateChain_invariant_twoStateEquilibrium p q)
+    ν (fun x ↦ bif x then 0 else 1) ?_ ha hb z
+  rw [twoStateChain_asymptoticVariance]
+  have : (0 : ℝ) < 2 - p - q := by linarith
+  have hp0 : (0 : ℝ) < p := hp'
+  have hq0 : (0 : ℝ) < q := hq'
+  simp only [Bool.cond_false, Bool.cond_true]
+  positivity
+
+-- Without a positive asymptotic variance the coverage is not the Gaussian one.
+example (ν : Measure Bool) [IsProbabilityMeasure ν] (c : ℝ) (p q : unitInterval) {a b : ℕ}
+    (ha : a ≠ 0) (hb : b ≠ 0) :
+    (markovChainLaw ν (twoStateChain p q)).real
+        {ω | |((a * b : ℕ) : ℝ)⁻¹ * ∑ j ∈ range (a * b), (fun _ : Bool ↦ c) (ω j) -
+            ∫ _, c ∂twoStateEquilibrium p q| ≤
+          0 * √(batchMeansVariance (fun _ : Bool ↦ c) a b ω / (a * b : ℕ))} = 1 ∧
+      (gaussianReal 0 1).real (Set.Icc (-0) 0) = 0 := by
+  have := nullSingletonClass_gaussianReal (μ := 0) one_ne_zero
+  have h : ((a : ℝ) * b) ≠ 0 := by positivity
+  constructor
+  · rw [integral_const, probReal_univ, one_smul]
+    simp [-mul_inv_rev, ← mul_assoc, inv_mul_cancel₀ h]
+  · simp [measureReal_def]
 
 end TauCeti.Examples.BatchMeans
