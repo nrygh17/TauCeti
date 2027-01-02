@@ -187,6 +187,23 @@ theorem modifiedCoeff_eq_sub_sum (d : ℕ → E → E) {j : ℕ} (hj : j ≠ 0) 
   have := (Finset.mem_filter.mp hc).2
   exact modAux_eq_modifiedCoeff 𝕜 d (c.blocks_pos hk).ne' (by lia)
 
+/-- The recursion of the modified equation without the separation of the coefficient `f_m`: the
+terms `1 / i! D_{k₁} ⋯ D_{k_{i-1}} f_{k_i}` over all compositions of `m ≠ 0` have the sum `d_m`. -/
+theorem sum_composition_lieWord (d : ℕ → E → E) {m : ℕ} (hm : m ≠ 0) (y : E) :
+    ∑ c : Composition m, (c.length.factorial : 𝕜)⁻¹ • lieWord 𝕜 (modifiedCoeff 𝕜 d) c.blocks y =
+      d m y := by
+  have h := congrFun (modifiedCoeff_eq_sub_sum 𝕜 d hm) y
+  have hs : Finset.univ.filter (fun c : Composition m ↦ ¬ 2 ≤ c.length) =
+      {Composition.single m (Nat.pos_of_ne_zero hm)} := by
+    ext c
+    have : 0 < c.length := c.length_pos_of_pos (Nat.pos_of_ne_zero hm)
+    rw [Finset.mem_filter, Finset.mem_singleton,
+      Composition.eq_single_iff_length (Nat.pos_of_ne_zero hm)]
+    grind
+  rw [← Finset.sum_filter_add_sum_filter_not _ (fun c ↦ 2 ≤ c.length), hs, Finset.sum_singleton]
+  simp only [Pi.sub_apply, Finset.sum_apply, Pi.smul_apply] at h
+  simp [h]
+
 /-- The leading coefficient of the modified equation is `f_1 = d_1`. -/
 @[simp]
 theorem modifiedCoeff_one (d : ℕ → E → E) : modifiedCoeff 𝕜 d 1 = d 1 := by

@@ -335,6 +335,14 @@ theorem bwdEta_pos {κ μ : ℝ} (hμ : 0 < μ) : 0 < bwdEta κ μ :=
   (mul_pos two_pos (div_pos hμ two_mul_log_two_sub_one_pos)).trans_le
     (two_mul_div_le_bwdEta κ μ)
 
+/-- The backward error constant is at least `5` for a coefficient prefactor `μ ≥ 1`. -/
+theorem five_le_bwdEta {κ μ : ℝ} (hμ : 1 ≤ μ) : 5 ≤ bwdEta κ μ := by
+  refine le_trans ?_ (two_mul_div_le_bwdEta κ μ)
+  have h₁ := Real.log_two_gt_d9
+  have h₂ := Real.log_two_lt_d9
+  rw [mul_div_assoc', le_div_iff₀ (by linarith)]
+  linarith
+
 /-- **Benettin–Giorgilli bounds of the coefficients of the modified equation.** Let the coefficients
 `d j` of a one-step method be holomorphic on the ball of radius `R` about `y₀`, with
 `‖d j y‖ ≤ μ M (2 κ M / R) ^ (j - 1)` there. Then the coefficients `f j` of the modified equation

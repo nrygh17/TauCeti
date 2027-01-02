@@ -173,6 +173,41 @@ theorem abs_sub_taylorWithinEval_le {f : ℝ → ℝ} {n : ℕ} {M x₀ x : ℝ}
   gcongr
   exact hM y hy
 
+/-- **Taylor's theorem for a tower of derivatives.** If on `[a, b]` the function `v (k + 1)` is the
+derivative of `v k` for every `k < n`, and `‖v n‖ ≤ C`, then for `x ∈ [a, b]` the sum
+`∑ k < n, (x - a) ^ k / k! • v k a` approximates `v 0 x` with error at most `C (x - a) ^ n / n!`.
+Neither the continuity of `v n` nor completeness is needed. -/
+theorem norm_sub_sum_le_of_forall_hasDerivWithinAt {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] {v : ℕ → ℝ → E} {a b C x : ℝ} {n : ℕ}
+    (hv : ∀ k < n, ∀ t ∈ Icc a b, HasDerivWithinAt (v k) (v (k + 1) t) (Icc a b) t)
+    (hC : ∀ t ∈ Icc a b, ‖v n t‖ ≤ C) (hx : x ∈ Icc a b) :
+    ‖v 0 x - ∑ k ∈ Finset.range n, ((x - a) ^ k / k !) • v k a‖ ≤ C * (x - a) ^ n / n ! := by
+  induction n generalizing v x with
+  | zero => simpa using hC x hx
+  | succ n ih =>
+    have hpow (k : ℕ) (t : ℝ) : HasDerivAt (fun t ↦ (t - a) ^ (k + 1) / (k + 1)!)
+        ((t - a) ^ k / k !) t := by
+      refine (((hasDerivAt_id t).sub_const a).fun_pow (k + 1) |>.div_const _).congr_deriv ?_
+      rw [Nat.factorial_succ]
+      push_cast
+      field_simp
+      simp
+    have hder (t : ℝ) (ht : t ∈ Icc a b) : HasDerivWithinAt
+        (fun t ↦ v 0 t - ∑ k ∈ Finset.range (n + 1), ((t - a) ^ k / k !) • v k a)
+        (v 1 t - ∑ k ∈ Finset.range n, ((t - a) ^ k / k !) • v (k + 1) a) (Icc a b) t := by
+      simp only [Finset.sum_range_succ', pow_zero, Nat.factorial_zero]
+      refine (hv 0 n.succ_pos t ht).fun_sub (HasDerivWithinAt.add_const _ ?_)
+      exact .fun_sum fun k _ ↦ ((hpow k t).smul_const _).hasDerivWithinAt
+    refine image_norm_le_of_norm_deriv_right_le_deriv_boundary
+      (B := fun t ↦ C * (t - a) ^ (n + 1) / (n + 1)!) (B' := fun t ↦ C * (t - a) ^ n / n !)
+      (fun t ht ↦ (hder t ht).continuousWithinAt)
+      (fun t ht ↦ (hder t (Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin
+        (Icc_mem_nhdsGE_of_mem ht)) ?_ (fun t ↦ ?_)
+      (fun t ht ↦ ih (v := fun k ↦ v (k + 1)) (fun k hk ↦ hv (k + 1) (Nat.succ_lt_succ hk)) hC
+        (Ico_subset_Icc_self ht)) hx
+    · simp [Finset.sum_range_succ']
+    · simpa only [mul_div_assoc] using (hpow n t).const_mul C
+
 /-- **Taylor's theorem with a sharp bound on the remainder on an interval.** If `f`, with values
 in a real normed space, is `C^(n+1)` on `[a, b]` and the `(n+1)`st derivative within `[a, b]` has
 norm at most `C` there, then for `x ∈ [a, b]` the Taylor polynomial of order `n` about `a`
@@ -186,39 +221,12 @@ theorem norm_sub_taylorWithinEval_Icc_le {E : Type*} [NormedAddCommGroup E]
   rcases eq_or_lt_of_le (hx.1.trans hx.2) with rfl | hab
   · rw [Icc_self, mem_singleton_iff] at hx
     simp [hx]
-  have hf' : DifferentiableOn ℝ (iteratedDerivWithin n f (Icc a b)) (Icc a b) :=
-    hf.differentiableOn_iteratedDerivWithin (mod_cast n.lt_succ_self) (uniqueDiffOn_Icc hab)
-  have hI : Icc a x ⊆ Icc a b := Icc_subset_Icc_right hx.2
-  -- the Taylor polynomial at the moving centre `s`, evaluated at `x`, minus its value at `s = a`
-  set g : ℝ → E := fun s ↦
-    taylorWithinEval f n (Icc a b) s x - taylorWithinEval f n (Icc a b) a x
-  have hg (s : ℝ) (hs : s ∈ Icc a x) : HasDerivWithinAt g
-      (((n ! : ℝ)⁻¹ * (x - s) ^ n) • iteratedDerivWithin (n + 1) f (Icc a b) s) (Icc a x) s :=
-    ((hasDerivWithinAt_taylorWithinEval_at_Icc x hab (hI hs) hf.of_succ hf').mono hI).sub_const _
-  -- the comparison function `B s = C ((x - a)^(n+1) - (x - s)^(n+1)) / (n+1)!`
-  have hB (s : ℝ) : HasDerivAt (fun s ↦ C * ((x - a) ^ (n + 1) - (x - s) ^ (n + 1)) / (n + 1)!)
-      (C * (x - s) ^ n / n !) s := by
-    convert (((((hasDerivAt_id' s).const_sub x).fun_pow (n + 1)).const_sub
-      ((x - a) ^ (n + 1))).const_mul C).div_const ((n + 1)! : ℝ) using 1
-    rw [Nat.add_sub_cancel, Nat.factorial_succ]
-    push_cast
-    field_simp
-  have hbound (s : ℝ) (hs : s ∈ Ico a x) :
-      ‖((n ! : ℝ)⁻¹ * (x - s) ^ n) • iteratedDerivWithin (n + 1) f (Icc a b) s‖ ≤
-        C * (x - s) ^ n / n ! := by
-    have hxs : 0 ≤ x - s := sub_nonneg.2 hs.2.le
-    rw [norm_smul, Real.norm_of_nonneg (by positivity), mul_comm]
-    calc ‖iteratedDerivWithin (n + 1) f (Icc a b) s‖ * ((n ! : ℝ)⁻¹ * (x - s) ^ n)
-        ≤ C * ((n ! : ℝ)⁻¹ * (x - s) ^ n) := by
-          gcongr
-          exact hC s (hI (Ico_subset_Icc_self hs))
-      _ = C * (x - s) ^ n / n ! := by ring
-  have key := image_norm_le_of_norm_deriv_right_le_deriv_boundary
-    (fun s hs ↦ (hg s hs).continuousWithinAt)
-    (fun s hs ↦ (hg s (Ico_subset_Icc_self hs)).mono_of_mem_nhdsWithin
-      (Icc_mem_nhdsGE_of_mem hs))
-    (by simp [g]) hB hbound (right_mem_Icc.2 hx.1)
-  simpa [g, taylorWithinEval_self] using key
+  have h := norm_sub_sum_le_of_forall_hasDerivWithinAt
+    (v := fun k ↦ iteratedDerivWithin k f (Icc a b)) (n := n + 1) (fun k hk t ht ↦ ?_) hC hx
+  · simpa only [taylor_within_apply, iteratedDerivWithin_zero, div_eq_inv_mul] using h
+  · have hd := hf.differentiableOn_iteratedDerivWithin (m := k) (mod_cast hk) (uniqueDiffOn_Icc hab)
+    have h := (hd t ht).hasDerivWithinAt
+    rwa [← iteratedDerivWithin_succ] at h
 
 /-- **Taylor's theorem on an interval, with the terms of order below `n`.** If `f`, with values in
 a real normed space, is `C^n` on `[a, b]` and its `n`-th derivative within `[a, b]` has norm at
