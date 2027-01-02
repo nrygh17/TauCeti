@@ -16,6 +16,7 @@ import TauCeti.MeasureTheory.Function.ConditionalExpectation
 import TauCeti.MeasureTheory.Function.ConditionalExpectation.L2
 import TauCeti.MeasureTheory.Integral.Lebesgue.Norm
 import TauCeti.MeasureTheory.Integral.Measurable
+import TauCeti.MeasureTheory.MeasurableSpace.CountablyGenerated
 import TauCeti.Probability.Kernel.Finite
 
 /-!
@@ -79,6 +80,10 @@ is finite, the minimizers are the fields equal to it almost everywhere.
   every curve `μ z` solves the continuity equation with its field `u z`, then the mixture solves
   the continuity equation with every marginal velocity.
 * `TauCeti.isMarginalVelocity_dirac`: for a single curve, its own field is a marginal velocity.
+* `TauCeti.isMarginalVelocity_dirac_comp_iff`: for moving point masses a marginal velocity is the
+  conditional mean of the velocity given the position, and
+  `TauCeti.isMarginalVelocity_dirac_comp_of_condExp`: a conditional expectation given the time and
+  the position is a marginal velocity.
 * `TauCeti.IsMarginalVelocity.lintegral_eNorm_sub_sq`: **the conditional flow-matching
   identity**.
 * `TauCeti.IsMarginalVelocity.lintegral_eNorm_sub_sq_le` and
@@ -139,6 +144,12 @@ theorem mixture_dirac (hμ : ∀ t, Measurable fun z ↦ μ z t) (z : Z) :
     mixture (Measure.dirac z) μ = μ z :=
   funext fun t ↦ Measure.dirac_bind (hμ t) z
 
+/-- The mixture of the point masses at the measurable positions `X z t` is the law of the
+position. -/
+theorem mixture_dirac_comp {X : Z → ℝ → E} (hX : Measurable (X · t)) :
+    mixture ρ (fun z t ↦ Measure.dirac (X z t)) t = ρ.map (X · t) :=
+  Measure.bind_dirac_eq_map ρ hX
+
 end Mixture
 
 section MarginalVelocity
@@ -180,6 +191,119 @@ theorem isMarginalVelocity_dirac [CompleteSpace E] [MeasurableSingletonClass Z]
     IsMarginalVelocity (Measure.dirac z) μ u (u z) a b where
   measurable := hu
   setIntegral_eq := .of_forall fun t s _ ↦ by rw [mixture_dirac hμ, integral_dirac]
+
+section PointMass
+
+variable [CompleteSpace E] [SecondCountableTopology E] [OpensMeasurableSpace E]
+  [MeasurableSingletonClass E] {X : Z → ℝ → E}
+
+/-- **Marginal velocities of moving point masses.** A jointly measurable field `w` is a marginal
+velocity of the point masses at `X z t` with the fields `u z` if and only if, for almost every
+`t ∈ (a, b)`, the functions `w t (X z t)` and `u z t (X z t)` of `z` have the same integral over
+every event `{z | X z t ∈ s}`: the first is the conditional mean of the second given the
+position. The position is measurable at each time. -/
+theorem isMarginalVelocity_dirac_comp_iff (hX : ∀ t, Measurable (X · t)) :
+    IsMarginalVelocity ρ (fun z t ↦ Measure.dirac (X z t)) u w a b ↔
+      Measurable (uncurry w) ∧ ∀ᵐ t ∂volume.restrict (Ioo a b), ∀ s : Set E, MeasurableSet s →
+        ∫ z in (X · t) ⁻¹' s, w t (X z t) ∂ρ = ∫ z in (X · t) ⁻¹' s, u z t (X z t) ∂ρ := by
+  have h1 (hw : Measurable (uncurry w)) (t : ℝ) {s : Set E} (hs : MeasurableSet s) :
+      ∫ x in s, w t x ∂mixture ρ (fun z t ↦ Measure.dirac (X z t)) t =
+        ∫ z in (X · t) ⁻¹' s, w t (X z t) ∂ρ := by
+    rw [mixture_dirac_comp (hX t)]
+    exact setIntegral_map hs (hw.comp measurable_prodMk_left).aestronglyMeasurable
+      (hX t).aemeasurable
+  have h2 (t : ℝ) {s : Set E} (hs : MeasurableSet s) :
+      ∫ z, ∫ x in s, u z t x ∂Measure.dirac (X z t) ∂ρ =
+        ∫ z in (X · t) ⁻¹' s, u z t (X z t) ∂ρ := by
+    classical
+    rw [← integral_indicator (hX t hs)]
+    exact integral_congr_ae (.of_forall fun z ↦
+      (setIntegral_dirac _ _ s).trans (by simp only [indicator, mem_preimage]))
+  refine ⟨fun hw ↦ ⟨hw.measurable, hw.setIntegral_eq.mono fun t ht s hs ↦ ?_⟩,
+    fun hw ↦ ⟨hw.1, hw.2.mono fun t ht s hs ↦ ?_⟩⟩
+  · rw [← h1 hw.measurable t hs, ht s hs, h2 t hs]
+  · rw [h1 hw.1 t hs, ht s hs, h2 t hs]
+
+omit [SecondCountableTopology E] [OpensMeasurableSpace E] [MeasurableSingletonClass E] in
+/-- If the integral of `F` over the event that the time is in `A` and the position in `s` vanishes
+for all measurable `A` and `s`, then for almost every time the integral of `F t` over the event that
+the position is in `s` vanishes for all measurable `s`. -/
+private theorem ae_forall_setIntegral_eq_zero [MeasurableSpace.CountablyGenerated E] {T : Measure ℝ}
+    [IsFiniteMeasure T] [IsFiniteMeasure ρ] (hX : Measurable (uncurry X)) {F : ℝ × Z → E}
+    (hF : Integrable F (T.prod ρ)) (h : ∀ A : Set (ℝ × E), MeasurableSet A →
+      ∫ q in (fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) ⁻¹' A, F q ∂T.prod ρ = 0) :
+    ∀ᵐ t ∂T, ∀ s : Set E, MeasurableSet s → ∫ z in (X · t) ⁻¹' s, F (t, z) ∂ρ = 0 := by
+  have hG : Measurable fun q : ℝ × Z ↦ (q.1, X q.2 q.1) :=
+    measurable_fst.prodMk (hX.comp measurable_swap)
+  have hXt (t : ℝ) : Measurable (X · t) := hX.comp measurable_prodMk_right
+  have hs (s : Set E) (hs : MeasurableSet s) :
+      ∀ᵐ t ∂T, ∫ z in (X · t) ⁻¹' s, F (t, z) ∂ρ = 0 := by
+    have hind := hF.indicator (hG (MeasurableSet.univ.prod hs))
+    have heq (t : ℝ) : ∫ z in (X · t) ⁻¹' s, F (t, z) ∂ρ =
+        ∫ z, ((fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) ⁻¹' (univ ×ˢ s)).indicator F (t, z) ∂ρ := by
+      rw [← integral_indicator (hXt t hs)]
+      refine integral_congr_ae (.of_forall fun z ↦ ?_)
+      by_cases hz : X z t ∈ s <;> simp [hz]
+    simp only [heq]
+    refine hind.integral_prod_left.ae_eq_zero_of_forall_setIntegral_eq_zero fun A hA _ ↦ ?_
+    calc _ = ∫ q in A ×ˢ univ,
+            ((fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) ⁻¹' (univ ×ˢ s)).indicator F q ∂T.prod ρ := by
+          rw [setIntegral_prod _ hind.integrableOn, Measure.restrict_univ]
+      _ = ∫ q in (fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) ⁻¹' (A ×ˢ s), F q ∂T.prod ρ := by
+          rw [setIntegral_indicator (hG (MeasurableSet.univ.prod hs))]
+          congr 2
+          ext q
+          simp
+      _ = 0 := h _ (hA.prod hs)
+  obtain ⟨C, hC, hpi, huniv, hgen⟩ :=
+    MeasurableSpace.exists_countable_isPiSystem_generateFrom (α := E)
+  filter_upwards [(ae_ball_iff hC).2 fun s hsC ↦ hs s (hgen ▸ .basic s hsC), hF.prod_right_ae]
+    with t ht hFt s hsm
+  induction s, hsm using MeasurableSpace.induction_on_inter hgen hpi with
+  | empty => simp
+  | basic s hsC => exact ht s hsC
+  | compl s hsm ih =>
+    have := integral_add_compl (hXt t hsm) hFt
+    rw [ih, zero_add] at this
+    rw [preimage_compl, this]
+    simpa using ht univ huniv
+  | iUnion f hdisj hfm ih =>
+    rw [preimage_iUnion, integral_iUnion (fun i ↦ hXt t (hfm i))
+      (fun i j hij ↦ (hdisj hij).preimage _) hFt.integrableOn]
+    simp [ih]
+
+/-- **A conditional expectation given the time and the position is a marginal velocity.** Let the
+points `X z t`, jointly measurable, move with the velocities `V z t`, integrable for the measure
+`dt ⊗ ρ` on `(a, b) × Z` with `ρ` finite. If `w` is jointly measurable and `w t (X z t)` is the
+conditional expectation of `V z t` given the time `t` and the position `X z t`, then `w` is a
+marginal velocity of the point masses at `X z t`. -/
+theorem isMarginalVelocity_dirac_comp_of_condExp [MeasurableSpace.CountablyGenerated E]
+    [IsFiniteMeasure ρ] {V : Z → ℝ → E} (hX : Measurable (uncurry X))
+    (hV : Integrable (fun q : ℝ × Z ↦ V q.2 q.1) ((volume.restrict (Ioo a b)).prod ρ))
+    (hw : Measurable (uncurry w))
+    (h : (fun q : ℝ × Z ↦ w q.1 (X q.2 q.1)) =ᵐ[(volume.restrict (Ioo a b)).prod ρ]
+      ((volume.restrict (Ioo a b)).prod ρ)[fun q ↦ V q.2 q.1 |
+        MeasurableSpace.comap (fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) inferInstance]) :
+    IsMarginalVelocity ρ (fun z t ↦ Measure.dirac (X z t)) (fun z t _ ↦ V z t) w a b := by
+  have hXt (t : ℝ) : Measurable (X · t) := hX.comp measurable_prodMk_right
+  have hG : Measurable fun q : ℝ × Z ↦ (q.1, X q.2 q.1) :=
+    measurable_fst.prodMk (hX.comp measurable_swap)
+  have hwi := integrable_condExp.congr h.symm
+  refine (isMarginalVelocity_dirac_comp_iff hXt).2 ⟨hw, ?_⟩
+  have hsub : Integrable (fun q : ℝ × Z ↦ w q.1 (X q.2 q.1) - V q.2 q.1)
+      ((volume.restrict (Ioo a b)).prod ρ) := hwi.sub hV
+  have hzero (A : Set (ℝ × E)) (hA : MeasurableSet A) :
+      ∫ q in (fun q : ℝ × Z ↦ (q.1, X q.2 q.1)) ⁻¹' A, (w q.1 (X q.2 q.1) - V q.2 q.1)
+        ∂(volume.restrict (Ioo a b)).prod ρ = 0 := by
+    rw [integral_sub hwi.integrableOn hV.integrableOn,
+      setIntegral_congr_ae (hG hA) (h.mono fun _ hq _ ↦ hq),
+      setIntegral_condExp hG.comap_le hV ⟨A, hA, rfl⟩, sub_self]
+  filter_upwards [ae_forall_setIntegral_eq_zero hX hsub hzero, hwi.prod_right_ae,
+    hV.prod_right_ae] with t ht hwt hVt s hs
+  rw [← sub_eq_zero, ← integral_sub hwt.integrableOn hVt.integrableOn]
+  exact ht s hs
+
+end PointMass
 
 omit [NormedAddCommGroup E] [NormedSpace ℝ E] in
 /-- The total masses of a jointly measurable family of curves are a measurable function of
