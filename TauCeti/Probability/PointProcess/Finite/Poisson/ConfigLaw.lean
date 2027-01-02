@@ -324,6 +324,19 @@ theorem measurable_apply_insert [DecidableEq S] {β : Type*} [MeasurableSpace β
   obtain ⟨n, x, rfl⟩ := exists_toConfig_eq y
   exact (measurable_insert_toConfig hF n).comp (measurable_id.prodMk measurable_const)
 
+/-- A measurable function of a configuration is measurable in `y` when it is evaluated at the
+union `y ∪ z` with a fixed configuration `z`. -/
+theorem measurable_apply_union [DecidableEq S] {β : Type*} [MeasurableSpace β]
+    {F : Finset S → β} (hF : Measurable F) (z : Finset S) :
+    Measurable fun y : Finset S ↦ F (y ∪ z) := by
+  induction z using Finset.induction_on generalizing F with
+  | empty => simpa using hF
+  | insert ξ z _ ih =>
+    have hins : Measurable fun y ↦ F (insert ξ y) :=
+      (measurable_iff_measurable_comp_toConfig _).2 fun n ↦
+        (measurable_insert_toConfig hF n).comp (measurable_const.prodMk measurable_id)
+    simpa only [union_insert] using ih hins
+
 /-- A function of a point and the configuration of the entries of a tuple with indices in a
 fixed set `s` is measurable in the tuple. -/
 private theorem measurable_apply_image [DecidableEq S] {g : S → Finset S → ℝ≥0∞}
