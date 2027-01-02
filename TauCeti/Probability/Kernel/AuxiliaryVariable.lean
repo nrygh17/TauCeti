@@ -24,6 +24,8 @@ Carlo is assembled.
 ## Main statements
 
 * `ProbabilityTheory.Kernel.auxiliaryVariable_apply'`: the mass of a measurable set.
+* `ProbabilityTheory.Kernel.auxiliaryVariable_deterministic_apply`: the kernel of a deterministic
+  map.
 * `ProbabilityTheory.Kernel.IsReversible.auxiliaryVariable`: reversibility passes from the
   product space to the first factor.
 
@@ -63,6 +65,18 @@ theorem auxiliaryVariable_apply' (K : Kernel (X × Y) (X × Y)) (ρ : Measure Y)
         rw [Measure.dirac_prod,
           MeasureTheory.lintegral_map ((K.map Prod.fst).measurable_coe hB) measurable_prodMk_left]
         simp [map_apply' _ measurable_fst _ hB, prod_univ]
+
+/-- The auxiliary-variable kernel of a deterministic map `f` moves from `x` to the first coordinate
+of `f (x, y)`, for `y` drawn from the auxiliary law. -/
+theorem auxiliaryVariable_deterministic_apply {f : X × Y → X × Y} (hf : Measurable f)
+    (ρ : Measure Y) [SFinite ρ] (x : X) :
+    (deterministic f hf).auxiliaryVariable ρ x = ρ.map fun y ↦ (f (x, y)).1 := by
+  ext B hB
+  rw [auxiliaryVariable_apply' _ _ _ hB, Measure.map_apply (by fun_prop) hB,
+    ← lintegral_indicator_one ((by fun_prop : Measurable fun y ↦ (f (x, y)).1) hB)]
+  refine lintegral_congr fun y ↦ ?_
+  rw [deterministic_apply' hf _ (hB.prod .univ)]
+  by_cases h : (f (x, y)).1 ∈ B <;> simp [indicator, h]
 
 /-- If the kernel on the product stays put, so does the auxiliary-variable kernel. -/
 @[simp]
