@@ -32,10 +32,12 @@ yet occurred.
 
 For a Markov kernel and a probability measure `π` on a space with measurable singletons, the
 separation distance lies in `[0, 1]` and dominates half of Mathlib's total variation distance
-from the `t`-step law to `π`. If `π` is invariant, `s_x` is nonincreasing. The remaining results
-assume a finite state space. For an invariant probability measure `π`, `s_x` is submultiplicative,
-`s_x(t + u) ≤ s_x(t) · sup_z s_z(u)`. For a chain reversible with respect to a positive `π`, it
-is controlled at time `2 t` by the worst-case distance `D(t)` between two starts at time `t`:
+from the `t`-step law to `π`. If `π` is invariant, `s_x` is nonincreasing. On a countable space, for
+a chain reversible with respect to a positive `π`, the supremum is attained at a state from which
+`x` is least likely to be reached. The remaining results assume a finite state space. For an
+invariant probability measure `π`, `s_x` is submultiplicative,
+`s_x(t + u) ≤ s_x(t) · sup_z s_z(u)`. For a chain reversible with respect to a positive `π`, it is
+controlled at time `2 t` by the worst-case distance `D(t)` between two starts at time `t`:
 `s_x(2 t) ≤ 1 - (1 - D(t))²`.
 
 ## Main declarations
@@ -53,6 +55,9 @@ is controlled at time `2 t` by the worst-case distance `D(t)` between two starts
   measure, `s_x` is nonincreasing.
 * `ProbabilityTheory.Kernel.sepDist_add_le`: on a finite state space, for an invariant
   probability measure, `s_x(t + u) ≤ s_x(t) · sup_z s_z(u)`.
+* `ProbabilityTheory.Kernel.sepDist_eq_one_sub_div_of_isReversible`: on a countable state space,
+  for a reversible chain with a positive stationary measure, if `x` is least likely to be reached
+  in `t` steps from `z`, then `s_x(t) = 1 - κ^t(z, {x}) / π {x}`.
 * `ProbabilityTheory.Kernel.sepDist_two_mul_le`: on a finite state space, for a reversible chain
   with a positive stationary law, `s_x(2 t) ≤ 1 - (1 - D(t))²`.
 
@@ -252,6 +257,27 @@ theorem sepDist_add_le [IsMarkovKernel κ] [IsProbabilityMeasure π] (hπ : κ.I
           ← Finset.mul_sum, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
         ring
 
+omit [Finite α] in
+/-- On a countable space, let `κ` be reversible with respect to a measure `π` that gives every
+state a nonzero real mass. If the `t`-step probability of reaching `x` is smallest from the state
+`z`, then the separation distance from `x` is attained at `z`: `s_x(t) = 1 - κ^t(z, {x}) / π {x}`.
+-/
+theorem sepDist_eq_one_sub_div_of_isReversible [Countable α] (hrev : κ.IsReversible π)
+    (hπ : ∀ y, π.real {y} ≠ 0) {z : α}
+    (hz : ∀ y, ((κ ^ t) z).real {x} ≤ ((κ ^ t) y).real {x}) :
+    κ.sepDist π x t = 1 - ((κ ^ t) z).real {x} / π.real {x} := by
+  -- Detailed balance turns the relative deficit at `y` into a transition probability from `y`.
+  have hdb (y : α) : ((κ ^ t) x).real {y} / π.real {y} = ((κ ^ t) y).real {x} / π.real {x} := by
+    rw [div_eq_div_iff (hπ y) (hπ x)]
+    linarith [(hrev.pow t).measureReal_singleton_mul_comm x y]
+  have : Nonempty α := ⟨x⟩
+  refine le_antisymm (sepDist_le_iff.mpr fun y ↦ ?_) ?_
+  · rw [hdb]
+    gcongr
+    exact hz y
+  · rw [← hdb]
+    exact one_sub_div_le_sepDist z
+
 /-- **Separation distance of a reversible chain.** For a Markov kernel reversible with respect to
 a probability measure `π` that charges every state, the separation distance at time `2 t` is
 controlled by the worst-case distance `D(t)` between two starts at time `t`:
@@ -264,10 +290,7 @@ theorem sepDist_two_mul_le [IsMarkovKernel κ] [IsProbabilityMeasure π]
   have hpos' (z : α) : 0 < π.real {z} :=
     measureReal_nonneg.lt_of_ne' ((measureReal_ne_zero_iff).mpr (hpos z))
   -- Detailed balance for the `t`-step kernel, in real form.
-  have hdb (z y : α) :
-      π.real {z} * ((κ ^ t) z).real {y} = π.real {y} * ((κ ^ t) y).real {z} := by
-    simpa only [measureReal_def, ENNReal.toReal_mul] using
-      congrArg ENNReal.toReal (isReversible_iff_singleton.mp (hrev.pow t) z y)
+  have hdb := (hrev.pow t).measureReal_singleton_mul_comm
   refine sepDist_le_iff.mpr fun y ↦ ?_
   -- By reversibility, `κ^(2t)(x, y) / π {y} = ∑ z, κ^t(x, z) κ^t(y, z) / π {z}`.
   have hexp : ((κ ^ (2 * t)) x).real {y} / π.real {y} =

@@ -112,6 +112,8 @@ row-vector and symmetric-matrix forms are in `TauCeti.Probability.Kernel.Matrix.
   set the same mass as the transitions into it.
 * `ProbabilityTheory.Kernel.isReversible_iff_singleton`: detailed balance as equality of the
   two directed fluxes between each pair of states.
+* `ProbabilityTheory.Kernel.IsReversible.measureReal_singleton_mul_comm`: on a countable space,
+  detailed balance at two states in real form.
 * `ProbabilityTheory.Kernel.IsReversible.pow`: on a countable space, detailed balance passes to
   every power of the kernel.
 * `ProbabilityTheory.Kernel.invariant_deterministic_equiv_iff`: the deterministic kernel of a
@@ -479,6 +481,14 @@ theorem isReversible_iff_singleton {κ : Kernel α α} {π : Measure α} :
   · rw [hflux, hflux, tsum_comm]
     refine tsum_congr fun y => tsum_congr fun x => ?_
     by_cases hx : x ∈ A <;> by_cases hy : y ∈ B <;> simp [hx, hy, h y x]
+
+/-- On a countable space, **detailed balance at two states** in real form:
+`π {x} κ(x, {y}) = π {y} κ(y, {x})`. -/
+theorem IsReversible.measureReal_singleton_mul_comm {κ : Kernel α α} {π : Measure α}
+    (h : κ.IsReversible π) (x y : α) :
+    π.real {x} * (κ x).real {y} = π.real {y} * (κ y).real {x} := by
+  simpa only [measureReal_def, ENNReal.toReal_mul] using
+    congrArg ENNReal.toReal (isReversible_iff_singleton.mp h x y)
 
 /-- On a countable space, every power of a kernel satisfying detailed balance with respect to a
 measure satisfies detailed balance with respect to the same measure. Neither finiteness of the
