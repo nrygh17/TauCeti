@@ -6,6 +6,7 @@ Authors: The Tau Ceti contributors
 module
 
 public import TauCeti.Dynamics.HardSphere.Alexander.ShortTime
+public import TauCeti.Dynamics.HardSphere.Alexander.StepMap.Iterate
 
 /-!
 # Examples: configurations whose motion is pairwise for a short time
@@ -17,6 +18,11 @@ The spheres at `(2, 1)` and `0` with velocities `(−1, 0)` and `0` graze at tim
 the relative position is `(0, 1)`, orthogonal to the relative velocity. So this state is in
 `S_{1,1}`, since the grazing contact comes after the time `δ = 1`, and not in `S_{2,1}`
 (`TauCeti.Examples.HardSphere.grazingState_mem_shortTimeSet_iff`).
+
+With steps of length `δ = 1`, this state passes the first step and fails the second one, at which
+the spheres are at `(1, 1)` and `0`. So it is in the failure set `TauCeti.HardSphere.stepFailureSet`
+before the time `t` exactly when `1 < t`
+(`TauCeti.Examples.HardSphere.grazingState_mem_stepFailureSet_iff`).
 -/
 
 public section
@@ -89,5 +95,61 @@ theorem grazingState_mem_shortTimeSet_iff {δ : ℝ} :
       · rw [← hasGrazingBy_neg_neg]
         simpa [grazingState] using key
       · exact absurd rfl hij
+
+/-- One step of length `1` moves the first sphere to `(1, 1)`. The spheres are near to each other,
+and the grazing contact is not a collision of their pair map. -/
+theorem stepMap_grazingState :
+    stepMap 2 1 (1 + 2 * 1 * 1) 1 grazingState = ![(!₂[1, 1], !₂[-1, 0]), (0, 0)] := by
+  have hn (i j : Fin 2) : ¬ HasCollisionBy 1 1
+      (shortLift (d := 2) ((grazingState i).1 - (grazingState j).1))
+      ((grazingState i).2 - (grazingState j).2) := fun h ↦ by
+    have := ((hasCollisionBy_iff _ _ _ _).1 h).2.1
+    rw [collisionDiscriminant_def] at this
+    fin_cases i <;> fin_cases j <;>
+      norm_num [grazingState, PiLp.inner_apply, Fin.sum_univ_two, EuclideanSpace.norm_sq_eq] at this
+  have hfree (i : Fin 2) : stepMap 2 1 (1 + 2 * 1 * 1) 1 grazingState i =
+      freeFlow 2 (EuclideanSpace ℝ (Fin 2)) 2 1 grazingState i := by
+    by_cases h : nearPartner (1 + 2 * 1 * 1) grazingState i = i
+    · exact stepMap_apply_of_nearPartner_eq_self h 1 1
+    · rw [stepMap_apply_of_nearPartner_ne_self h, pairMap_apply_left_of_not_hasCollisionBy (hn _ _)]
+  funext i
+  rw [hfree, freeFlow_apply]
+  fin_cases i
+  · refine Prod.ext (PiLp.ext fun k ↦ ?_) rfl
+    fin_cases k <;> norm_num [grazingState]
+  · simp [grazingState]
+
+/-- **Check: a failure at the second step.** With steps of length `1` the state fails a step before
+the time `t` exactly when `1 < t`. -/
+theorem grazingState_mem_stepFailureSet_iff {t : ℝ} :
+    grazingState ∈ stepFailureSet (X := EuclideanSpace ℝ (Fin 2)) 2 1 1 1 t
+      (Metric.closedBall 0 3) 2 ↔ 1 < t := by
+  have h1 := grazingState_mem_shortTimeSet_iff.2 (show (1 : ℝ) < 2 by norm_num)
+  rw [mem_stepFailureSet_iff]
+  constructor
+  · rintro ⟨-, -, -, j, hj, h⟩
+    rcases j.eq_zero_or_pos with rfl | hj0
+    · exact absurd h1 h
+    · have : (1 : ℝ) ≤ j := by exact_mod_cast hj0
+      linarith
+  · intro ht
+    refine ⟨(mem_shortTimeSet_iff.1 h1).1, fun l ↦ ?_, (mem_shortTimeSet_iff.1 h1).2.1, 1,
+      by simpa using ht, fun h ↦ ?_⟩
+    · fin_cases l
+      · simp only [grazingState, mem_closedBall_zero_iff, Fin.zero_eta, Matrix.cons_val_zero,
+          EuclideanSpace.norm_eq, Fin.sum_univ_two]
+        exact Real.sqrt_le_iff.2 (by norm_num)
+      · simp [grazingState]
+    rw [Function.iterate_one, stepMap_grazingState] at h
+    refine (mem_shortTimeSet_iff.1 h).2.2.2.2 0 1 (by decide) ?_ ?_
+    · simp only [Matrix.cons_val_zero, Matrix.cons_val_one, dist_zero_right,
+        EuclideanSpace.norm_eq, Fin.sum_univ_two]
+      exact Real.sqrt_le_iff.2 (by norm_num)
+    · simp only [Matrix.cons_val_zero, Matrix.cons_val_one, sub_zero, shortLift_euclidean]
+      refine hasGrazingBy_iff.2 ⟨fun h0 ↦ ?_, 1, ⟨by norm_num, le_rfl⟩, ?_, ?_⟩
+      · simpa using congrFun (congrArg WithLp.ofLp h0) 0
+      · rw [EuclideanSpace.norm_eq]
+        simp [Fin.sum_univ_two]
+      · simp [PiLp.inner_apply, Fin.sum_univ_two]
 
 end TauCeti.Examples.HardSphere
