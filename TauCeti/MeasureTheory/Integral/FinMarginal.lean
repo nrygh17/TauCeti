@@ -7,6 +7,7 @@ module
 
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Add
 public import Mathlib.MeasureTheory.Constructions.Pi
+import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 import TauCeti.Data.Fin.Tuple.Basic
 import TauCeti.GroupTheory.Perm.SumCongr
 import TauCeti.MeasureTheory.Constructions.Pi.Append
@@ -38,6 +39,8 @@ of the first `s` variables (`TauCeti.finMarginal`). It differs from Mathlib's ma
 * `TauCeti.lintegral_finMarginal_mul`: `∫ W^{(s)} h = ∫ W(x) h(x_1, …, x_s) dx`; in particular
   every marginal has the integral of `W`.
 * `TauCeti.finMarginal_comp_perm`: the marginals of a symmetric density are symmetric.
+* `TauCeti.lintegral_mul_comp_embedding`: for a symmetric density the integrals against a function
+  of `s` of the variables do not depend on the choice of these variables.
 * `TauCeti.finMarginal_prod`: the marginals of a product density.
 
 ## References
@@ -200,5 +203,25 @@ theorem finMarginal_comp_perm (hW : ∀ (τ : Equiv.Perm (Fin N)) (z : Fin N →
   refine lintegral_congr fun y ↦ ?_
   rw [← hW (Equiv.Perm.finSumPerm σ 1) (Fin.append x y), Fin.append_comp_finSumPerm,
     Equiv.Perm.coe_one, Function.comp_id]
+
+/-- For a symmetric density `W` of `N` variables the integral of `W(x) h(x_{a 1}, …, x_{a s})` is
+the same for every injective choice `a` of `s` of the variables, in particular for the first `s`. -/
+theorem lintegral_mul_comp_embedding [SigmaFinite μ]
+    (hW : ∀ (τ : Equiv.Perm (Fin N)) (z : Fin N → α), W (z ∘ τ) = W z) (a : Fin s ↪ Fin N)
+    (hs : s ≤ N) (h : (Fin s → α) → ℝ≥0∞) :
+    ∫⁻ z, W z * h (z ∘ a) ∂(Measure.pi fun _ ↦ μ) =
+      ∫⁻ z, W z * h (z ∘ Fin.castLE hs) ∂(Measure.pi fun _ ↦ μ) := by
+  obtain ⟨σ, hσ⟩ := (Equiv.Perm.isMultiplyPretransitive (Fin N) s).exists_smul_eq
+    (Fin.castLEEmb hs) a
+  have hσ' : (a : Fin s → Fin N) = σ ∘ Fin.castLE hs := by
+    rw [← hσ]
+    rfl
+  have he := measurePreserving_piCongrLeft (fun _ : Fin N ↦ μ) σ.symm
+  refine Eq.trans (lintegral_congr fun z ↦ ?_)
+    (he.lintegral_comp_emb (MeasurableEquiv.measurableEmbedding _) _)
+  have hz : MeasurableEquiv.piCongrLeft (fun _ ↦ α) σ.symm z = z ∘ σ := by
+    funext i
+    simpa using MeasurableEquiv.piCongrLeft_apply_apply (β := fun _ ↦ α) σ.symm z (σ i)
+  rw [hz, hW, hσ', Function.comp_assoc]
 
 end TauCeti
